@@ -1,8 +1,14 @@
-# Odyssey · 原厂 ACC 与 C4 横向控制
+# 2.0 · Odyssey 原厂 ACC 方案（离线验证版）
 
 **离线评审版，不能在 C4 上安装或行驶使用。** 本分支的两个启动入口会直接退出。补丁只在电脑的临时目录中应用，不会修改设备或现有子模块。
 
 基于 [openpilot c8ce2fc](https://github.com/yericyang/openpilot/commit/c8ce2fce19bf4c1bb259c9836d8214cbce522a76) 和 [opendbc 981c4167](https://github.com/mvl-boston/opendbc/commit/981c4167fef5ed40054b2f31e5e82c8f24c98023)。本分支保留上游子模块指针，实际候选改动见 [odyssey.patch](odyssey.patch)。
+
+## 版本区别
+
+- [odyjdm-1221](https://github.com/yericyang/openpilot/tree/odyjdm-1221) 保留 12 月 21 日的原始代码。它不包含设备上单独重编译的二进制文件。
+- 本分支 2.0 是原厂 ACC 候选方案，沿用原版横向算法。当前不提供刷机版本。
+- 离线交叉测试表明，旧安全代码即便收到候选主机的配置，仍会阻断普通原厂制动消息。主机和安全固件的版本兼容性属于发布前的阻断项。
 
 ## 要解决的问题
 
@@ -37,4 +43,3 @@ Windows 上使用 Python 3.12.10 和 Zig 0.13.0 通过以下检查。
 - 通过硬件在环及专业封闭场地验证横向、原厂加速、跟车减速、刹停、驻停、重新起步及紧急制动。未通过前不能视为恢复原厂功能。
 
 参考 [openpilot 安全说明](https://docs.comma.ai/concepts/safety/)。[原版 README](README.upstream.md)
-
