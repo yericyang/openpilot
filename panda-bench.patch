@@ -1,0 +1,38 @@
+diff --git a/SConscript b/SConscript
+index dfae013..f95a3bf 100644
+--- a/SConscript
++++ b/SConscript
+@@ -5,7 +5,7 @@ import opendbc
+ import subprocess
+ 
+ PREFIX = "arm-none-eabi-"
+-BUILDER = "DEV"
++BUILDER = "ODY20-BENCH-1"
+ 
+ common_flags = []
+ 
+@@ -27,7 +27,7 @@ def get_version(builder, build_type):
+     git = subprocess.check_output(["git", "rev-parse", "--short=8", "HEAD"], encoding='utf8').strip()
+   except subprocess.CalledProcessError:
+     git = "unknown"
+-  return f"{builder}-{git}-{build_type}"
++  return f"{builder}-2ac5253d-{build_type}"
+ 
+ def get_key_header(name):
+   public_fn = File(f'./board/crypto/certs/{name}.pub').srcnode().get_path()
+diff --git a/board/main.c b/board/main.c
+index 5252b60..1dbc399 100644
+--- a/board/main.c
++++ b/board/main.c
+@@ -12,6 +12,11 @@
+ 
+ #include "opendbc/safety/safety.h"
+ 
++// Do not build this bench image against the original longitudinal policy.
++#ifndef ODYSSEY_STOCK_ACC_BENCH_V1
++#error "Missing matching Odyssey safety policy"
++#endif
++
+ #include "board/health.h"
+ 
+ #include "board/drivers/can_common.h"

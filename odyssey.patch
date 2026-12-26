@@ -40,7 +40,7 @@ index f2d28df..b76d21c 100644
          ret.accFaulted = bool(cp.vl["CRUISE_FAULT_STATUS"]["CRUISE_FAULT"])
        elif (self.CP.carFingerprint == CAR.ACURA_MDX_4G or self.CP.flags & HondaFlags.BOSCH_CANFD) and (self.CP.flags & HondaFlags.BOSCH_ALT_BRAKE):
 diff --git a/opendbc/car/honda/interface.py b/opendbc/car/honda/interface.py
-index 3740fb5..42092ba 100644
+index 3740fb5..42092ba 100755
 --- a/opendbc/car/honda/interface.py
 +++ b/opendbc/car/honda/interface.py
 @@ -210,6 +210,17 @@ class CarInterface(CarInterfaceBase):
@@ -86,7 +86,7 @@ index c1c1039..6085ad2 100644
    bool honda_nidec_hybrid;
    bool honda_no_engine_data_msg;
 diff --git a/opendbc/safety/modes/honda.h b/opendbc/safety/modes/honda.h
-index db27184..39e93e4 100644
+index db27184..d728106 100644
 --- a/opendbc/safety/modes/honda.h
 +++ b/opendbc/safety/modes/honda.h
 @@ -107,7 +107,7 @@ static void honda_rx_hook(const CANPacket_t *msg) {
@@ -98,10 +98,11 @@ index db27184..39e93e4 100644
        exit_controls();
      }
      safety.cruise_engaged_prev = cruise_engaged;
-@@ -352,11 +352,18 @@ static safety_config honda_nidec_init(uint16_t param) {
+@@ -352,11 +352,19 @@ static safety_config honda_nidec_init(uint16_t param) {
      {0x33D, 0, 5, .check_relay = true},
    };
  
++#define ODYSSEY_STOCK_ACC_BENCH_V1 1
 +  // Only steering and LKAS display may originate on the host.
 +  static const CanMsg HONDA_ODY_STOCK_ACC_TX_MSGS[] = {
 +    {0x194, 0, 4, .check_relay = true},
@@ -117,7 +118,7 @@ index db27184..39e93e4 100644
    safety_setup.honda_hw = HONDA_NIDEC;
    safety_setup.honda_alt_brake_msg = false;
    safety_setup.honda_bosch_long = false;
-@@ -401,7 +408,9 @@ static safety_config honda_nidec_init(uint16_t param) {
+@@ -401,7 +409,9 @@ static safety_config honda_nidec_init(uint16_t param) {
      SET_RX_CHECKS(honda_nidec_common_rx_checks, ret);
    }
  
@@ -128,7 +129,7 @@ index db27184..39e93e4 100644
      SET_TX_MSGS(HONDA_N_RLX_BRIDGE_TX_MSGS, ret);
    } else if (safety_setup.honda_nidec_no_acc_hud) {
      SET_TX_MSGS(HONDA_N_NO_ACC_HUD_TX_MSGS, ret);
-@@ -527,6 +536,7 @@ static safety_config honda_bosch_init(uint16_t param) {
+@@ -527,6 +537,7 @@ static safety_config honda_bosch_init(uint16_t param) {
    safety_setup.honda_bosch_radarless = GET_FLAG(param, HONDA_PARAM_RADARLESS);
    safety_setup.honda_bosch_canfd = GET_FLAG(param, HONDA_PARAM_BOSCH_CANFD);
    safety_setup.honda_nidec_no_acc_hud = false;
@@ -136,7 +137,7 @@ index db27184..39e93e4 100644
    safety_setup.honda_no_engine_data_msg = GET_FLAG(param, HONDA_PARAM_NO_ENGINE_DATA_MSG);
    safety.honda_abs_prev_fl = 0U;
    safety.honda_abs_prev_fr = 0U;
-@@ -587,7 +597,13 @@ static bool honda_nidec_fwd_hook(int bus_num, int addr) {
+@@ -587,7 +598,13 @@ static bool honda_nidec_fwd_hook(int bus_num, int addr) {
    if (bus_num == 2) {
      // forwarded if stock AEB is active
      bool is_brake_msg = addr == 0x1FA;

@@ -4,6 +4,21 @@
 
 基于 [openpilot c8ce2fc](https://github.com/yericyang/openpilot/commit/c8ce2fce19bf4c1bb259c9836d8214cbce522a76) 和 [opendbc 981c4167](https://github.com/mvl-boston/opendbc/commit/981c4167fef5ed40054b2f31e5e82c8f24c98023)。本分支保留上游子模块指针，实际候选改动见 [odyssey.patch](odyssey.patch)。
 
+## 2.0 配套固件评审
+
+**尚无可刷写包。** 以下补丁仅在隔离环境内测试，不由启动脚本自动应用。
+
+| 文件 | 作用 |
+| --- | --- |
+| [odyssey.patch](odyssey.patch) | 用于 opendbc 981c4167，包括原厂 ACC 方案的安全逻辑和编译标记。 |
+| [panda-bench.patch](panda-bench.patch) | 用于 Panda 2ac5253d，为 H7 台架目标添加独立标识。缺少配套策略标记时编译失败。 |
+| [host-check.patch](host-check.patch) | 用于 openpilot c8ce2fce，核对标识与原有镜像比对结果。拒绝跳过固件检查，错配时退出启动路径，不自动刷写。 |
+| [check_pair.py](check_pair.py) | 对打过主机补丁的 pandad.py 进行模拟检查，不连接硬件。 |
+
+在 C4 隔离目录中以 Arm GNU 13.2.1 编译通过 Panda H7 主程序 ELF。旧安全代码与新台架固件组合时，编译被预期的缺少策略标记错误阻止。主机侧通过 7 组模拟，包括旧版本、镜像不匹配和通信异常。未生成刷机包，未写入 Panda，未验证硬件对版本和故障的实际响应。编译标记本身不能证明硬件兼容。
+
+[独立保存的 21 号运行版和模型归档](https://github.com/yericyang/openpilot/tree/odyjdm-1221-running/c4-backup)
+
 ## 版本区别
 
 - [odyjdm-1221](https://github.com/yericyang/openpilot/tree/odyjdm-1221) 保留 12 月 21 日的原始代码。它不包含设备上单独重编译的二进制文件。
