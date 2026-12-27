@@ -1,5 +1,24 @@
 Import('env', 'rednose')
 
+Import('arch')
+if arch == 'comma_arm64':
+  import hashlib
+  from pathlib import Path
+
+  # Use the archived EKFs only on the matching comma four system.
+  model = Path('/sys/firmware/devicetree/base/model').read_text().strip('\x00').split('comma ')[-1]
+  if model == 'mici' and Path('/VERSION').read_text().strip() == '20.8':
+    for lib, digest in (
+      ('libcar.so', 'e592a1ecf7524d48307c9dbedc75c42c7b2167c7565286d8877240e5bdc7ded6'),
+      ('libpose.so', 'a21c6ec119f9fde8b8f9a0ad478a4e4dcd03a3bbb6a4a5f3edcca5438693a3b3'),
+    ):
+      src = env.File('models/c4_20_8/' + lib)
+      if hashlib.sha256(Path(src.abspath).read_bytes()).hexdigest() != digest:
+        Exit('Invalid archived EKF library: ' + lib)
+      target = env.Command('models/generated/' + lib, src, Copy('$TARGET', '$SOURCE'))
+      env.NoCache(target)
+    Return()
+
 # build ekf models
 rednose_gen_dir = 'models/generated'
 rednose_gen_deps = [
