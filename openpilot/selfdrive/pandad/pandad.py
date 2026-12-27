@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # simple pandad wrapper that updates the panda first
 import os
+from pathlib import Path
 import signal
 import subprocess
 
@@ -47,6 +48,9 @@ def flash_panda() -> None:
 
 
 def main() -> None:
+  binary = Path(BASEDIR) / "openpilot/selfdrive/pandad/pandad"
+  if b"RC4_DIAG_SILENT_V1" not in binary.read_bytes():
+    raise RuntimeError("Refusing unmarked pandad binary")
   # signal pandad to close the relay and exit
   def signal_handler(signum, frame):
     cloudlog.info(f"Caught signal {signum}, exiting")

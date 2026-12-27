@@ -31,47 +31,14 @@ Panda *connect(std::string serial) {
     return nullptr;
   }
 
-  // common panda config
-  if (getenv("BOARDD_LOOPBACK")) {
-    panda->set_loopback(true);
-  }
-
-  for (int i = 0; i < PANDA_CAN_CNT; i++) {
-    panda->set_can_fd_auto(i, true);
-  }
+  // Passive capture. Keep both OEM harness legs connected.
+  panda->set_safety_model(cereal::CarParams::SafetyModel::SILENT);
 
   if (!panda->up_to_date() && !getenv("BOARDD_SKIP_FW_CHECK")) {
     throw std::runtime_error("Panda firmware out of date. Run pandad.py to update.");
   }
 
   return panda.release();
-}
-
-void can_send_thread(Panda *panda, bool fake_send) {
-  util::set_thread_name("pandad_can_send");
-
-  AlignedBuffer aligned_buf;
-  std::unique_ptr<SubSocket> subscriber(SubSocket::create("sendcan", false, services.at("sendcan").queue_size));
-  assert(subscriber != NULL);
-  subscriber->setTimeout(100);
-
-  // run as fast as messages come in
-  while (!do_exit) {
-    std::unique_ptr<Message> msg(subscriber->receive());
-    if (!msg) {
-      continue;
-    }
-
-    capnp::FlatArrayMessageReader cmsg(aligned_buf.align(msg.get()));
-    cereal::Event::Reader event = cmsg.getRoot<cereal::Event>();
-
-    // Don't send if older than 1 second
-    if ((nanos_since_boot() - event.getLogMonoTime() < 1e9) && !fake_send) {
-      panda->can_send(event.getSendcan());
-    } else {
-      LOGE("sendcan too old to send: %" PRIu64 ", %" PRIu64, nanos_since_boot(), event.getLogMonoTime());
-    }
-  }
 }
 
 void can_recv(Panda *panda, PubMaster *pm) {
@@ -179,20 +146,14 @@ std::optional<bool> send_panda_states(PubMaster *pm, Panda *panda, bool is_onroa
 
   bool ignition_local = (health.flags_pkt & (HEALTH_FLAG_IGNITION_LINE | HEALTH_FLAG_IGNITION_CAN)) != 0U;
 
-  // Make sure CAN buses are live: safety_setter_thread does not work if Panda CAN are silent and there is only one other CAN node
-  if (health.safety_mode_pkt == (uint8_t)(cereal::CarParams::SafetyModel::SILENT)) {
-    panda->set_safety_model(cereal::CarParams::SafetyModel::NO_OUTPUT);
+  if (health.safety_mode_pkt != (uint8_t)cereal::CarParams::SafetyModel::SILENT) {
+    LOGE("RC4 recorder: unexpected Panda mode, restoring SILENT");
+    panda->set_safety_model(cereal::CarParams::SafetyModel::SILENT);
   }
 
   bool power_save_desired = !ignition_local;
   if (((health.flags_pkt & HEALTH_FLAG_POWER_SAVE_ENABLED) != 0U) != power_save_desired) {
     panda->set_power_saving(power_save_desired);
-  }
-
-  // set safety mode to NO_OUTPUT when car is off or we're not onroad. ELM327 is an alternative if we want to leverage athenad/connect
-  bool should_close_relay = !ignition_local || !is_onroad;
-  if (should_close_relay && (health.safety_mode_pkt != (uint8_t)(cereal::CarParams::SafetyModel::NO_OUTPUT))) {
-    panda->set_safety_model(cereal::CarParams::SafetyModel::NO_OUTPUT);
   }
 
   auto ps = pss[0];
@@ -338,15 +299,10 @@ void process_peripheral_state(Panda *panda, PubMaster *pm, bool no_fan_control, 
 void pandad_run(Panda *panda) {
   const bool no_fan_control = getenv("NO_FAN_CONTROL") != nullptr;
   const bool spoofing_started = getenv("STARTED") != nullptr;
-  const bool fake_send = getenv("FAKESEND") != nullptr;
-
-  // Start helper thread for event-driven sendcan.
-  std::thread send_thread(can_send_thread, panda, fake_send);
-
+  LOGW("RC4_DIAG_SILENT_V1");
   RateKeeper rk("pandad", 100);
   SubMaster sm({"selfdriveState", "deviceState"});
   PubMaster pm({"can", "pandaStates", "peripheralState"});
-  PandaSafety panda_safety(panda);
   bool engaged = false;
   bool is_onroad = false;
 
@@ -362,12 +318,11 @@ void pandad_run(Panda *panda) {
     // Process panda state at 10 Hz
     if (rk.frame() % 10 == 0) {
       sm.update(0);
-      engaged = sm.allAliveAndValid({"selfdriveState"}) && sm["selfdriveState"].getSelfdriveState().getEnabled();
+      engaged = false;
       if (sm.updated("deviceState")) {
         is_onroad = sm["deviceState"].getDeviceState().getStarted();
       }
       process_panda_state(panda, &pm, engaged, is_onroad, spoofing_started);
-      panda_safety.configureSafetyMode(is_onroad);
     }
 
     // Send out peripheralState at 2Hz
@@ -389,12 +344,7 @@ void pandad_run(Panda *panda) {
     rk.keepTime();
   }
 
-  // Close relay on exit to prevent a fault
-  if (is_onroad && !engaged) {
-    panda->set_safety_model(cereal::CarParams::SafetyModel::NO_OUTPUT);
-  }
-
-  send_thread.join();
+  panda->set_safety_model(cereal::CarParams::SafetyModel::SILENT);
 }
 
 void pandad_main_thread(std::string serial) {

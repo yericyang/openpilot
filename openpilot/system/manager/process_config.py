@@ -123,4 +123,10 @@ procs = [
   PythonProcess("joystick", "openpilot.tools.joystick.joystick_control", and_(joystick, iscar)),
 ]
 
+# Never schedule an actuator command producer, even with debug toggles.
+disabled_in_recorder = {"controlsd", "joystickd", "joystick", "maneuversd", "lateral_maneuversd"}
+for proc in procs:
+  if proc.name in disabled_in_recorder:
+    proc.enabled = False
+
 managed_processes = {p.name: p for p in procs}

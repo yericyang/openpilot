@@ -29,7 +29,7 @@ std::vector<std::string> Panda::list() {
 }
 
 void Panda::set_safety_model(cereal::CarParams::SafetyModel safety_model, uint16_t safety_param) {
-  handle->control_write(0xdc, (uint16_t)safety_model, safety_param);
+  handle->control_write(0xdc, (uint16_t)cereal::CarParams::SafetyModel::SILENT, 0);
 }
 
 void Panda::set_alternative_experience(uint16_t alternative_experience) {
@@ -116,7 +116,7 @@ void Panda::set_power_saving(bool power_saving) {
 
 
 void Panda::send_heartbeat(bool engaged) {
-  handle->control_write(0xf3, engaged, 0);
+  handle->control_write(0xf3, 0, 0);
 }
 
 
@@ -178,10 +178,8 @@ void Panda::pack_can_buffer(const capnp::List<cereal::CanData>::Reader &can_data
   if (pos > 0) write_func(send_buf, pos);
 }
 
-void Panda::can_send(const capnp::List<cereal::CanData>::Reader &can_data_list) {
-  pack_can_buffer(can_data_list, [=](uint8_t* data, size_t size) {
-    handle->bulk_write(3, data, size);
-  });
+void Panda::can_send(const capnp::List<cereal::CanData>::Reader &) {
+  throw std::logic_error("RC4 recorder: CAN TX disabled");
 }
 
 bool Panda::can_receive(std::vector<can_frame>& out_vec) {
