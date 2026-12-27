@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
-
-exec ./launch_chffrplus.sh
+echo "Offline RC4 review only. No vehicle startup. See README.md." >&2
+exit 1
