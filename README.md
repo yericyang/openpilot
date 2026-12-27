@@ -1,20 +1,19 @@
-# RC4 只读诊断版 · RC4 REC | No control
+# RC4 停车数据复核 · 只读
 
-基于 mvl-boston/openpilot odyjdm 71cbc5770fcf1814b41bb513a560bda2edf8f25c。仅供日规 RC4 的数据采集，沿用现有解码器。此分支不提供转向、加速、制动、自动跟停或紧急制动控制。它不包含前面的混动控制实验，不能用来确认车辆已恢复原厂功能。
+本分支不提供驾驶控制。无需重新安装。设备运行内容与 rc4-readonly f87fdbd 相同，横向和纵向控制均关闭。保留 MVL odyjdm 71cbc57 的 opendbc 及 Panda 提交，未改动转向算法或制动上限。见 [原只读版说明](README.recorder.md)。
 
-## 使用范围
+## Offline recording checks
 
-- 停好车，在稳定供电及网络下安装。安装器地址为 [installer.comma.ai/yericyang/rc4-readonly](https://installer.comma.ai/yericyang/rc4-readonly)。请核对分支名。不要选择 2.0 或 DO-NOT-INSTALL 分支。
-- 首次启动先保持车辆静止。界面设计提示为 RC4 REC | No control，实际机型显示可能不同。先通过 SSH 核对运行的提交、Panda 的 silent 状态、controlsAllowed 为假、无发送回显、日志正常以及车辆无故障告警。画面本身不能证明线路安全。出现故障或状态不符时不要继续测试。
-- 日志只用于观察。请全程自行控制车辆，不做逼近、极限制动或延迟接管测试。不要依赖 ACC 或 AEB。若车辆制动异常，应先由专业人员检查。停车后记下时间，保持记录仪供电并连接已配对网络，尽快保存 rlog.zst。重装可能丢失 SSH 配对。
-- 本版沿用 MVL 的行程、摄像头、定位及上传机制。只读针对车辆 CAN 控制，不意味着禁止写入本机日志或禁止联网。不要公开原始行程。
+Use Python 3.10+ on a desktop from rc4_diagnostics. No car, device or network is needed.
 
-## 实现和验证
+    python -m unittest -v test_stop_audit
+    python stop_audit.py single-event.txt
 
-硬件接口使用原有 Panda SILENT，不主动打开拦截继电器。禁止原生 CAN 发送、删除发送线程及 OBD 探测，禁用车辆控制和测试控制进程。保留风扇、设备心跳、点火检测、原始 CAN、车辆状态及雷达采集。Panda 与 opendbc 子模块未修改。保留上游正常启动、构建和固件版本检查。若硬件固件与源版本不符，上游初始化仍可能执行固件同步。
+The input is one exported ACC window in the whitespace format documented in stop_audit.py. Use the portion after initial pedal release and before driver braking. The program reads only previously decoded samples. It cannot open rlog.zst directly. No private recordings are included.
 
-车辆参数固定为只读解码，未主动识别 ECU。carOutput 是零占位，不代表制动压力。原始 CAN 才是核对制动布局的依据。不存在 C4 实时制动请求，需事后离线对照。原厂回路保持连接时总线可能重复，部分消息也可能不可见，不能将缺失的消息解释为零制动。
+- Report which observed field contains requests, including unknown and conflicting evidence. This is retrospective and cannot identify a vehicle at startup.
+- Split the final low-speed interval from preceding movement by examining the entire recording. The analysis uses an absolute speed of at most 0.2 km/h for at least half a second. This is a reporting convention only.
+- Count transitions of carState.standstill separately from the speed estimate. Do not conflate this bit with cruiseState.standstill, physical motion, parking brake engagement, or AUTO HOLD.
+- Reject gaps, invalid states, pedal braking, missing requests and incomplete stops. Synthetic tests include stationary starts and a noisy flag.
 
-在匹配的 C4 上单独编译链接接收程序，使用模拟发布端对既有日志离线回放。未覆盖完整刷机、点火切换、物理继电器和车辆实际功能。回放脚本位于 rc4_diagnostics/replay.py，使用匹配的开发环境，参数依次为 openpilot Python 包目录和本地 rlog.zst 文件。
-
-[MVL 原版说明](README.upstream.md)
+No controller is under test here. Observed request values are neither pressure measurements nor calibration targets. Further validation requires verified fault and hold feedback, driver overrides, release behavior and emergency braking arbitration on an instrumented bench.
