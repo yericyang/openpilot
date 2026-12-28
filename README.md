@@ -1,3 +1,23 @@
+# DO NOT INSTALL • RC4 offline replay only
+
+禁止刷机。车辆启动已禁用。此分支只用于离线复核，不会修复实车控制。
+
+Base 1b183a33, opendbc 981c4167. Both launch scripts exit. No changes to lateral code, EKF artifacts, vehicle controllers, Panda or the 255 raw ceiling. This is a separate Python model of a proposed OEM-only longitudinal owner. It cannot establish that a harness forwards OEM requests or that a car will respond. It never sends frames. The upstream README below is historical.
+
+## Method and limitations
+
+Run python rc4_replay/test_replay.py and python rc4_replay/replay.py ACC-data.csv OEM-1.csv OEM-2.csv MVL-56.csv with the private local exports in that order. Python 3.10+. These are decoded excerpts from other builds, not full openpilot replay or measurements of this branch. Only aggregate results are included.
+
+* Recovery uses fixed set speed, no pedal or brake demand and a gap of at least 3 km/h. A 2 km/h rise in 2 seconds is labelled as observed recovery. Smaller changes are inconclusive. The 10 rising windows and 378 unresolved windows are not independent engagements or failures. Lead constraints, grade and available torque are unknown. No matching 30–40 to 60 km/h trial. No forced gas, resume, or HUD emulation.
+* Layout needs 10 positive camera requests with three distinct hybrid counts and no standard demand. A conflict blocks classification. This is evidence about a recorded field only, never a startup fingerprint. All 100 historical MVL echoes differ from the camera layout. The first nine lack enough evidence for the causal classifier. The remaining 91 are rejected in simulation. Camera peak 320 is an observation, not a permitted output or a pressure unit.
+* Near stop requires earlier motion, sustained speed within 0.2 km/h for 0.5 s and continuing brake evidence. Inferred hold appears once per OEM stop and never in the main trip. The first stop includes earlier accelerator use. No release command is generated. Disconnects, conflicts and pedal intervention invalidate the inference. No ground truth for roll, hill hold or restart.
+* CSV layouts are defined in rows(). Trip uses aligned camera samples with a validity column. Its source tail had a decode warning. The other exports omit message validity and use separate clocks. A zero count of gaps does not certify the full underlying logs.
+
+Before any live implementation, establish the RC4 ECU identity, brake fault source, wiring and independent pedal, speed and brake feedback. Verify handover, AEB, failure modes, standstill and release on an instrumented bench. No road or hardware validation is claimed.
+
+---
+
+
 <div align="center" style="text-align: center;">
 
 <h1>openpilot</h1>

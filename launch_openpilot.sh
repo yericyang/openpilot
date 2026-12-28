@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
-
-exec ./launch_chffrplus.sh
+echo "Offline RC4 replay only. Vehicle startup disabled." >&2
+exit 1
