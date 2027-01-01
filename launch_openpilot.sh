@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
-
-exec ./launch_chffrplus.sh
+echo "Offline review only. Vehicle startup is disabled. See README.md." >&2
+exit 1

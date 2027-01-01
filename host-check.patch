@@ -1,0 +1,37 @@
+diff --git a/openpilot/selfdrive/pandad/pandad.py b/openpilot/selfdrive/pandad/pandad.py
+index 64d7ff3..36bdb75 100755
+--- a/openpilot/selfdrive/pandad/pandad.py
++++ b/openpilot/selfdrive/pandad/pandad.py
+@@ -11,6 +11,12 @@ from openpilot.common.hardware import HARDWARE
+ from openpilot.common.swaglog import cloudlog
+ 
+ 
++def matches_odyssey_bench(p) -> bool:
++  # Version labels alone are insufficient. Retain the original image comparison.
++  return (not p.bootstub and p.get_version() == "ODY20-BENCH-1-2ac5253d-DEBUG"
++          and p.up_to_date() and "BOARDD_SKIP_FW_CHECK" not in os.environ)
++
++
+ def panda_ready() -> bool:
+   """Is the panda up and running the firmware we ship?"""
+   try:
+@@ -22,7 +28,7 @@ def panda_ready() -> bool:
+       if p.bootstub:
+         cloudlog.warning(f"panda stuck in bootstub, version {p.get_version()}")
+         return False
+-      if not p.up_to_date():
++      if not matches_odyssey_bench(p):
+         cloudlog.warning(f"panda firmware out of date, version {p.get_version()}")
+         return False
+       return True
+@@ -78,8 +84,8 @@ def main() -> None:
+ 
+       HARDWARE.reset_internal_panda()
+       if not panda_ready():
+-        flash_panda()
+-        assert panda_ready(), "panda not ready after flashing"
++        cloudlog.error("Odyssey bench firmware mismatch. No auto-flash or control startup.")
++        return
+ 
+       # run real pandad
+       os.environ['MANAGER_DAEMON'] = 'pandad'

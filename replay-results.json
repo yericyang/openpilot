@@ -1,0 +1,65 @@
+{
+  "stop_20": {
+    "segments": 1,
+    "warnings": [],
+    "camera_counts": {
+      "0x194": 6001,
+      "0x1fa": 3000,
+      "request": 713,
+      "hybrid_request": 689,
+      "aeb_indicator": 0,
+      "0x33d": 600,
+      "silent_samples": 600
+    },
+    "simulated": {
+      "candidate_brake_pass": 3000,
+      "base_brake_pass": 0,
+      "factory_steer_block": 6001,
+      "factory_hud_block": 600,
+      "brake_host_rejections": 3000
+    }
+  },
+  "stop_21": {
+    "segments": 1,
+    "warnings": [],
+    "camera_counts": {
+      "0x194": 6001,
+      "0x1fa": 3001,
+      "request": 543,
+      "hybrid_request": 519,
+      "aeb_indicator": 0,
+      "0x33d": 601,
+      "silent_samples": 600
+    },
+    "simulated": {
+      "candidate_brake_pass": 3001,
+      "base_brake_pass": 0,
+      "factory_steer_block": 6001,
+      "factory_hud_block": 601,
+      "brake_host_rejections": 3001
+    }
+  },
+  "trip": {
+    "segments": 25,
+    "warnings": [
+      "truncated last segment",
+      "last end marker missing"
+    ],
+    "camera_counts": {
+      "0x194": 148446,
+      "0x1fa": 74223,
+      "request": 527,
+      "hybrid_request": 430,
+      "aeb_indicator": 0,
+      "0x33d": 14845,
+      "silent_samples": 14845
+    },
+    "simulated": {
+      "candidate_brake_pass": 74223,
+      "base_brake_pass": 0,
+      "factory_steer_block": 148446,
+      "factory_hud_block": 14845,
+      "brake_host_rejections": 74223
+    }
+  }
+}

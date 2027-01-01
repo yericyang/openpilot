@@ -1,0 +1,154 @@
+diff --git a/opendbc/car/honda/carcontroller.py b/opendbc/car/honda/carcontroller.py
+index b68a4ea..e12f0b2 100644
+--- a/opendbc/car/honda/carcontroller.py
++++ b/opendbc/car/honda/carcontroller.py
+@@ -1154,7 +1154,12 @@ class CarController(CarControllerBase):
+                        np.clip(CS.out.vEgo + 5.0, 0.0, 100.0)]
+         pcm_speed = float(np.interp(gas - brake, pcm_speed_BP, pcm_speed_V))
+         pcm_accel = int(np.clip((accel / 1.44) / max_accel, 0.0, 1.0) * self.params.NIDEC_GAS_MAX)
+-    if not self.CP.openpilotLongitudinalControl:
++    stock_nidec = no_acc_hud and not self.CP.openpilotLongitudinalControl
++    if stock_nidec:
++      # The factory controller owns longitudinal actuation and cruise buttons.
++      # Do not enter the Bosch supplemental/cancel/resume path.
++      pass
++    elif not self.CP.openpilotLongitudinalControl:
+       if self.frame % 2 == 0 and not (self.CP.flags & (HondaFlags.BOSCH_RADARLESS | HondaFlags.BOSCH_CANFD)):
+         can_sends.append(hondacan.create_bosch_supplemental_1(self.packer, self.CAN))
+       # If using stock ACC, spam cancel command to kill gas when OP disengages.
+@@ -1496,7 +1501,7 @@ class CarController(CarControllerBase):
+       new_actuators.brake = steer_brake
+       new_actuators.torqueOutputCan = float(self.speed_factors["low"])
+ 
+-    if self.frame % 6000 == 0:
++    if not stock_nidec and self.frame % 6000 == 0:
+       if self.CP.flags & HondaFlags.BOSCH:
+         self.param_writer.put_many({
+           "HondaGasAlphaParams": self.gasalpha,
+diff --git a/opendbc/car/honda/carstate.py b/opendbc/car/honda/carstate.py
+index f2d28df..b76d21c 100644
+--- a/opendbc/car/honda/carstate.py
++++ b/opendbc/car/honda/carstate.py
+@@ -206,7 +206,8 @@ class CarState(CarStateBase):
+       self.low_speed_alert = False
+     ret.lowSpeedAlert = self.low_speed_alert
+ 
+-    if self.CP.openpilotLongitudinalControl:
++    # Keep the same Nidec brake fault monitoring with stock ACC.
++    if self.CP.openpilotLongitudinalControl or (self.CP.flags & HondaFlags.NIDEC_NO_ACC_HUD):
+       if self.CP.flags & HondaFlags.BOSCH_RADARLESS:
+         ret.accFaulted = bool(cp.vl["CRUISE_FAULT_STATUS"]["CRUISE_FAULT"])
+       elif (self.CP.carFingerprint == CAR.ACURA_MDX_4G or self.CP.flags & HondaFlags.BOSCH_CANFD) and (self.CP.flags & HondaFlags.BOSCH_ALT_BRAKE):
+diff --git a/opendbc/car/honda/interface.py b/opendbc/car/honda/interface.py
+index 3740fb5..42092ba 100755
+--- a/opendbc/car/honda/interface.py
++++ b/opendbc/car/honda/interface.py
+@@ -210,6 +210,17 @@ class CarInterface(CarInterfaceBase):
+     else:
+       ret.minEnableSpeed = 25.51 * CV.MPH_TO_MS
+ 
++    # Bench candidate for the observed configuration only. This fingerprint
++    # does not establish the Japanese-market ECU variant.
++    observed = HondaFlags.NIDEC | HondaFlags.NIDEC_ALT_SCM_MESSAGES | HondaFlags.NIDEC_NO_ACC_HUD
++    expected = HondaSafetyFlags.NIDEC_ALT | HondaSafetyFlags.NIDEC_NO_ACC_HUD
++    if candidate == CAR.HONDA_ODYSSEY_TWN and ret.flags == observed and ret.safetyConfigs[-1].safetyParam == expected:
++      ret.safetyConfigs[-1].safetyParam |= HondaSafetyFlags.NIDEC_ODYSSEY_STOCK_ACC.value
++      ret.openpilotLongitudinalControl = False
++      ret.pcmCruise = True
++      ret.autoResumeSng = False
++      ret.alphaLongitudinalAvailable = False
++
+     ret.steerLimitTimer = 0.8
+     ret.radarDelay = 0.1
+ 
+diff --git a/opendbc/car/honda/values.py b/opendbc/car/honda/values.py
+index 2f73ae7..bfdb5e6 100644
+--- a/opendbc/car/honda/values.py
++++ b/opendbc/car/honda/values.py
+@@ -98,6 +98,7 @@ class HondaSafetyFlags(IntFlag):
+   RLX_STEER_BRIDGE = 64
+   NO_ENGINE_DATA_MSG = 128
+   NIDEC_NO_ACC_HUD = 256
++  NIDEC_ODYSSEY_STOCK_ACC = 512
+ 
+ 
+ class HondaFlags(IntFlag):
+diff --git a/opendbc/safety/declarations.h b/opendbc/safety/declarations.h
+index c1c1039..6085ad2 100644
+--- a/opendbc/safety/declarations.h
++++ b/opendbc/safety/declarations.h
+@@ -369,6 +369,7 @@ typedef struct {
+   bool honda_bosch_radarless;
+   bool honda_bosch_canfd;
+   bool honda_nidec_no_acc_hud;
++  bool honda_ody_stock_acc;
+   HondaHw honda_hw;
+   bool honda_nidec_hybrid;
+   bool honda_no_engine_data_msg;
+diff --git a/opendbc/safety/modes/honda.h b/opendbc/safety/modes/honda.h
+index db27184..d728106 100644
+--- a/opendbc/safety/modes/honda.h
++++ b/opendbc/safety/modes/honda.h
+@@ -107,7 +107,7 @@ static void honda_rx_hook(const CANPacket_t *msg) {
+ 
+     // Since some Nidec cars can brake down to 0 after the PCM disengages,
+     // we don't disengage when the PCM does.
+-    if (!cruise_engaged && (safety_setup.honda_hw != HONDA_NIDEC)) {
++    if (!cruise_engaged && ((safety_setup.honda_hw != HONDA_NIDEC) || safety_setup.honda_ody_stock_acc)) {
+       exit_controls();
+     }
+     safety.cruise_engaged_prev = cruise_engaged;
+@@ -352,11 +352,19 @@ static safety_config honda_nidec_init(uint16_t param) {
+     {0x33D, 0, 5, .check_relay = true},
+   };
+ 
++#define ODYSSEY_STOCK_ACC_BENCH_V1 1
++  // Only steering and LKAS display may originate on the host.
++  static const CanMsg HONDA_ODY_STOCK_ACC_TX_MSGS[] = {
++    {0x194, 0, 4, .check_relay = true},
++    {0x33D, 0, 5, .check_relay = true},
++  };
++  const uint16_t HONDA_PARAM_ODY_STOCK_ACC = 512U;
+   const uint16_t HONDA_PARAM_NIDEC_ALT = 4;
+   const uint16_t HONDA_PARAM_NIDEC_HYBRID = 32;
+   const uint16_t HONDA_PARAM_RLX_STEER_BRIDGE = 64;
+   const uint16_t HONDA_PARAM_NIDEC_NO_ACC_HUD = 256;
+ 
++  safety_setup.honda_ody_stock_acc = param == (HONDA_PARAM_ODY_STOCK_ACC | HONDA_PARAM_NIDEC_NO_ACC_HUD | HONDA_PARAM_NIDEC_ALT);
+   safety_setup.honda_hw = HONDA_NIDEC;
+   safety_setup.honda_alt_brake_msg = false;
+   safety_setup.honda_bosch_long = false;
+@@ -401,7 +409,9 @@ static safety_config honda_nidec_init(uint16_t param) {
+     SET_RX_CHECKS(honda_nidec_common_rx_checks, ret);
+   }
+ 
+-  if (rlx_steer_bridge) {
++  if (safety_setup.honda_ody_stock_acc) {
++    SET_TX_MSGS(HONDA_ODY_STOCK_ACC_TX_MSGS, ret);
++  } else if (rlx_steer_bridge) {
+     SET_TX_MSGS(HONDA_N_RLX_BRIDGE_TX_MSGS, ret);
+   } else if (safety_setup.honda_nidec_no_acc_hud) {
+     SET_TX_MSGS(HONDA_N_NO_ACC_HUD_TX_MSGS, ret);
+@@ -527,6 +537,7 @@ static safety_config honda_bosch_init(uint16_t param) {
+   safety_setup.honda_bosch_radarless = GET_FLAG(param, HONDA_PARAM_RADARLESS);
+   safety_setup.honda_bosch_canfd = GET_FLAG(param, HONDA_PARAM_BOSCH_CANFD);
+   safety_setup.honda_nidec_no_acc_hud = false;
++  safety_setup.honda_ody_stock_acc = false;
+   safety_setup.honda_no_engine_data_msg = GET_FLAG(param, HONDA_PARAM_NO_ENGINE_DATA_MSG);
+   safety.honda_abs_prev_fl = 0U;
+   safety.honda_abs_prev_fr = 0U;
+@@ -587,7 +598,13 @@ static bool honda_nidec_fwd_hook(int bus_num, int addr) {
+   if (bus_num == 2) {
+     // forwarded if stock AEB is active
+     bool is_brake_msg = addr == 0x1FA;
+-    block_msg = is_brake_msg && !safety.honda_fwd_brake;
++    // Stock ACC owns normal braking and AEB. Preserve the existing steering
++    // blocklist even though only 0x194 is transmitted for this configuration.
++    if (safety_setup.honda_ody_stock_acc) {
++      block_msg = addr == 0xE4;
++    } else {
++      block_msg = is_brake_msg && !safety.honda_fwd_brake;
++    }
+   }
+ 
+   return block_msg;
